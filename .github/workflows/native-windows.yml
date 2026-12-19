@@ -1,0 +1,45 @@
+name: Windows Native Image
+on:
+  workflow_dispatch:
+  push:
+    branches: [native-windows]
+permissions:
+  contents: read
+jobs:
+  native:
+    if: github.repository == 'MEMOxiiii/PowerNukkitX'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: graalvm/setup-graalvm@v1
+        with:
+          java-version: '25'
+          distribution: 'graalvm-community'
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build server
+        run: .\gradlew.bat --no-daemon shadowJar
+      - name: Collect registry metadata
+        working-directory: build
+        run: |
+          java "-agentlib:native-image-agent=config-output-dir=metadata" -jar powernukkitx.jar --aot-train
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          java "-agentlib:native-image-agent=config-merge-dir=metadata" -jar powernukkitx.jar --help
+      - name: Compile Windows x64
+        working-directory: build
+        run: native-image --no-fallback -Ob -J-Xmx9g "-H:ConfigurationFileDirectories=metadata" -jar powernukkitx.jar PowerNukkitX
+      - name: Test registry initialization
+        working-directory: build
+        run: |
+          $result = .\PowerNukkitX.exe --aot-train 2>&1 | Tee-Object -FilePath native-test.log
+          $result
+          if ($LASTEXITCODE -ne 0 -or !($result -match 'AOT training run finished')) { throw 'Registry test failed' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PowerNukkitX-windows-x64-experimental
+          path: |
+            build/PowerNukkitX.exe
+            build/*.dll
+          if-no-files-found: error
