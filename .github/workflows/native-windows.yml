@@ -45,14 +45,8 @@ jobs:
                   return create(ctor);
               }
               public Class<T> declaringType() { return ctor.getDeclaringClass(); }
-              public T invoke(Object... args) {
-                  try { return ctor.newInstance(args); }
-                  catch (InvocationTargetException e) {
-                      if (e.getCause() instanceof RuntimeException r) throw r;
-                      if (e.getCause() instanceof Error err) throw err;
-                      throw new IllegalStateException(ctor.toString(), e.getCause());
-                  }
-                  catch (ReflectiveOperationException e) { throw new IllegalStateException(ctor.toString(), e); }
+              public T invoke(Object... args) throws InstantiationException, IllegalAccessException, InvocationTargetException, NoSuchMethodException {
+                  return ctor.newInstance(args);
               }
           }
           '@ | Set-Content "$root/nativecompat/FastConstructor.java" -Encoding utf8NoBOM
