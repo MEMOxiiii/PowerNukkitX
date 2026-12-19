@@ -19,6 +19,42 @@ jobs:
           java-version: '25'
           distribution: 'graalvm-community'
           github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Use reflection instead of generating constructor classes in native builds
+        run: |
+          $root = 'src/main/java/org/powernukkitx'
+          $files = Get-ChildItem "$root/registry" -Filter '*.java' -Recurse
+          foreach ($file in $files) {
+            $src = Get-Content $file.FullName -Raw
+            if ($src.Contains('import me.sunlan.fastreflection.FastConstructor;')) {
+              $src.Replace('import me.sunlan.fastreflection.FastConstructor;', 'import org.powernukkitx.nativecompat.FastConstructor;') | Set-Content $file.FullName -Encoding utf8NoBOM
+              Write-Host $file.Name
+            }
+          }
+          New-Item -ItemType Directory -Force "$root/nativecompat"
+          @'
+          package org.powernukkitx.nativecompat;
+          import java.lang.reflect.Constructor;
+          import java.lang.reflect.InvocationTargetException;
+          public final class FastConstructor<T> {
+              private final Constructor<T> ctor;
+              private FastConstructor(Constructor<T> ctor) { this.ctor = ctor; }
+              public static <T> FastConstructor<T> create(Constructor<T> ctor) {
+                  return new FastConstructor<>(ctor);
+              }
+              public static <T> FastConstructor<T> create(Constructor<T> ctor, Object loader, boolean cache) {
+                  return create(ctor);
+              }
+              public T invoke(Object... args) {
+                  try { return ctor.newInstance(args); }
+                  catch (InvocationTargetException e) {
+                      if (e.getCause() instanceof RuntimeException r) throw r;
+                      if (e.getCause() instanceof Error err) throw err;
+                      throw new IllegalStateException(ctor.toString(), e.getCause());
+                  }
+                  catch (ReflectiveOperationException e) { throw new IllegalStateException(ctor.toString(), e); }
+              }
+          }
+          '@ | Set-Content "$root/nativecompat/FastConstructor.java" -Encoding utf8NoBOM
       - name: Build server
         run: .\gradlew.bat --no-daemon shadowJar
       - name: Collect registry metadata
@@ -52,9 +88,11 @@ jobs:
           $result
           if ($LASTEXITCODE -ne 0 -or !($result -match 'AOT training run finished')) { throw 'Registry test failed' }
       - uses: actions/upload-artifact@v4
+        if: always() && hashFiles('build/PowerNukkitX.exe') != ''
         with:
-          name: PowerNukkitX-windows-x64-experimental
+          name: PowerNukkitX-windows-x64-experimental-${{ job.status }}
           path: |
             build/PowerNukkitX.exe
             build/*.dll
+            build/native-test.log
           if-no-files-found: error
