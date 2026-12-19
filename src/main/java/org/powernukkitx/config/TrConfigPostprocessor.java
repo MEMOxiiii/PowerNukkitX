@@ -70,7 +70,9 @@ public class TrConfigPostprocessor {
 
         List<String> newLines = new ArrayList<>();
         for (String line : strings) {
-            String trLine = wrap(Server.getInstance().getLanguage().tr(line), 80);
+            var server = Server.getInstance();
+            var language = server == null ? null : server.getLanguage();
+            String trLine = wrap(language == null ? line : language.tr(line), 80);
             String prefix = trLine.startsWith(commentPrefix.trim()) ? "" : commentPrefix;
             String result = (trLine.isEmpty() ? "" : prefix) + trLine;
 
