@@ -26,7 +26,7 @@ jobs:
           foreach ($file in $files) {
             $src = Get-Content $file.FullName -Raw
             if ($src.Contains('import me.sunlan.fastreflection.FastConstructor;')) {
-              $src.Replace('import me.sunlan.fastreflection.FastConstructor;', 'import org.powernukkitx.nativecompat.FastConstructor;') | Set-Content $file.FullName -Encoding utf8NoBOM
+              $src.Replace('import me.sunlan.fastreflection.FastConstructor;', 'import org.powernukkitx.nativecompat.FastConstructor;').Replace('entry.getValue().getDeclaringClass().getRawClass()', 'entry.getValue().declaringType()') | Set-Content $file.FullName -Encoding utf8NoBOM
               Write-Host $file.Name
             }
           }
@@ -44,6 +44,7 @@ jobs:
               public static <T> FastConstructor<T> create(Constructor<T> ctor, Object loader, boolean cache) {
                   return create(ctor);
               }
+              public Class<T> declaringType() { return ctor.getDeclaringClass(); }
               public T invoke(Object... args) {
                   try { return ctor.newInstance(args); }
                   catch (InvocationTargetException e) {
